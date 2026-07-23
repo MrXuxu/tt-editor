@@ -1,4 +1,40 @@
 <!DOCTYPE html>
+<!--
+================================================================================
+  团团脚本助理 · 报告模板
+================================================================================
+
+  用法：只替换下方脚本里的 DATA 对象，其余一律不要改。
+       DATA 字段说明见 references/report-spec.md。
+
+  ⚠️ 如果你打算改动样式或自己重写页面，下面 5 条是踩过坑的硬约束，
+     违反任何一条都会导致布局错乱。改之前务必先读：
+
+  1. .proof 必须有 align-items:start
+     它是 grid 布局。批注栏会被 JS 撑高，若不加这条，
+     左边正文卡片会被一起拉伸，正文下方出现大片空白。
+
+  2. .gutter 必须由 JS 设置 minHeight 撑开
+     批注卡片全是 position:absolute，容器自身高度为 0。
+     批注总高经常超过正文，不撑开就会溢出、压住下面的区块。
+
+  3. 批注对齐要在多个时机重算
+     中文字体加载完成前 offsetHeight 测不准，只算一次必然重叠。
+     必须：立即 + 下一帧 + 80ms + 300ms + fonts.ready + window.load。
+
+  4. 切换风格后必须重算
+     三种风格字体字号不同，行高会变，批注位置全错。
+     用 ResizeObserver 观察 .paper（不要观察 .gutter，会循环触发）。
+
+  5. 正文文字颜色不许改
+     标注只用「淡底纹 + 2px 彩色下划线」，绝不要把命中的整句染成红黄色，
+     深色底上彩色文字对比度差，读起来很费劲。
+
+  另：本文件必须自包含。禁止 fetch 任何大模型接口、禁止 API key、
+     禁止 localStorage、禁止引外部图表库。
+================================================================================
+-->
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>团团脚本助理 · 批改报告</title>
@@ -83,15 +119,19 @@
   .fill.mid{background:var(--bad)}.fill.low{background:var(--ink-faint)}
   .dim .note{font-size:14.5px;line-height:1.7;color:var(--ink-dim)}
 
-  .proof{display:grid;grid-template-columns:minmax(0,720px) 300px;gap:34px}
+  /* align-items:start 必须有！否则批注栏撑高后，grid 会把左边正文卡片
+     一起拉伸到同样高度，正文下方出现大片空白 */
+  .proof{display:grid;grid-template-columns:minmax(0,720px) 300px;gap:34px;align-items:start}
   .paper{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:36px 38px;font-size:17.5px;line-height:2.3;white-space:pre-wrap;word-break:break-word}
   body[data-theme="mag"] .paper{border-radius:2px;font-size:18px;line-height:2.45}
+  /* 标注只加底纹和下划线，不改文字颜色，见文件顶部约束 5 */
   mark{background:rgba(var(--good-rgb),.09);color:inherit;box-shadow:inset 0 -2px 0 rgba(var(--good-rgb),.55);padding:2px 1px;border-radius:2px;cursor:pointer}
   mark.bad{background:rgba(var(--bad-rgb),.10);box-shadow:inset 0 -2px 0 rgba(var(--bad-rgb),.55)}
   mark:hover,mark.lit{background:rgba(var(--good-rgb),.2)}
   mark.bad:hover,mark.bad.lit{background:rgba(var(--bad-rgb),.2)}
   sup.idx{font-family:var(--mono);font-size:11px;vertical-align:super;margin-left:2px;color:var(--good);font-weight:600}
   mark.bad sup.idx{color:var(--bad)}
+    /* 高度由 JS 的 align() 动态撑开，见文件顶部约束 2 */
   .gutter{position:relative}
   .nc{position:absolute;left:0;width:100%;padding-left:15px;border-left:3px solid var(--good);font-size:14.5px;line-height:1.72;color:var(--ink-dim);transition:top .3s,color .2s}
   .nc.bad{border-left-color:var(--bad)}
@@ -129,6 +169,60 @@
     .score{font-size:70px}.paper,.draft{padding:24px 22px}
     .vtab{flex:1 1 100%}
   }
+
+  /* ============ 打印 / 导出 PDF ============ */
+  @media print{
+    /* 强制浅色：深色主题打印出来一片黑，费墨且看不清 */
+    body,body[data-theme]{
+      --bg:#FFFFFF;--surface:#FFFFFF;--line:#D8DCE2;
+      --ink:#111417;--ink-dim:#3F464F;--ink-faint:#6B7280;
+      --good:#1D4ED8;--bad:#B45309;--good-rgb:29,78,216;--bad-rgb:180,83,9;
+      background:#fff !important;color:#111417 !important;
+      font-family:var(--sans) !important;
+    }
+    @page{margin:14mm 12mm}
+    .wrap{max-width:100%;padding:0}
+    /* 交互控件不进 PDF */
+    .switcher,.vtabs,.exportbar{display:none !important}
+    /* 批注：绝对定位在打印时会错位，改成正文下方的静态列表 */
+    .proof{display:block}
+    .paper{max-width:100%;border:1px solid var(--line);box-shadow:none}
+    .gutter{position:static !important;min-height:0 !important;margin-top:16px}
+    .nc{position:static !important;width:auto !important;top:auto !important;
+        margin-bottom:12px;break-inside:avoid;page-break-inside:avoid}
+    /* 导出时四个版本全部展开，而不是只印当前选中的那一版 */
+    .print-ver{display:block !important;margin-bottom:26px;break-inside:avoid;page-break-inside:avoid}
+    .print-ver h3{font-size:16px;font-weight:700;margin:0 0 4px;color:var(--good)}
+    .print-ver .vsub{font-family:var(--sans);font-size:12.5px;color:var(--ink-faint);margin-bottom:10px}
+    #draft,#meta{display:none !important}
+    .draft-print{background:#fff;border:1px solid var(--line);border-radius:4px;
+      padding:20px 22px;font-size:14.5px;line-height:2.05;white-space:pre-wrap;word-break:break-word}
+    /* 分页控制：别把区块从中间切开 */
+    section{break-inside:auto;page-break-inside:auto}
+    h1,h2,footer{break-after:avoid;page-break-after:avoid}
+    .verdict,.scorewrap,.dim,ul.plain li{break-inside:avoid;page-break-inside:avoid}
+    .radarbox{max-width:300px}
+    .scorewrap{grid-template-columns:290px 1fr;gap:28px}
+    /* 打印时字号略收，省纸 */
+    .paper{font-size:14.5px;line-height:2.05;padding:20px 22px}
+    .score{font-size:64px}
+    h1{font-size:26px}
+    .nc,.dim .note{font-size:12.5px}
+    ul.plain li{font-size:13px}
+    mark{box-shadow:inset 0 -2px 0 rgba(var(--good-rgb),.6) !important;
+      -webkit-print-color-adjust:exact;print-color-adjust:exact}
+    mark.bad{box-shadow:inset 0 -2px 0 rgba(var(--bad-rgb),.6) !important}
+    .edited{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .radar-area,.fill{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
+
+  /* 导出按钮条（屏幕上显示，打印时隐藏） */
+  .exportbar{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 26px}
+  .exportbtn{font-family:var(--sans);background:var(--surface);border:1px solid var(--line);
+    color:var(--ink-dim);border-radius:6px;padding:9px 18px;font-size:14px;cursor:pointer;transition:.15s}
+  .exportbtn:hover{border-color:var(--good);color:var(--good)}
+  .exporthint{font-family:var(--sans);font-size:12.5px;color:var(--ink-faint);align-self:center}
+  .print-ver{display:none}
 </style>
 
 <body data-theme="simple">
@@ -138,6 +232,12 @@
     <button class="sw on" data-t="simple">简约</button>
     <button class="sw" data-t="tech">科技</button>
     <button class="sw" data-t="mag">杂志</button>
+  </div>
+
+  <div class="exportbar">
+    <button class="exportbtn" id="btnPdf">保存为 PDF</button>
+    <button class="exportbtn" id="btnShot">保存为长图</button>
+    <span class="exporthint" id="shotHint"></span>
   </div>
 
   <div class="brand"><b>团团脚本助理</b> · 批改报告</div>
@@ -174,6 +274,7 @@
     <div class="vtabs" id="vtabs"></div>
     <div class="draft" id="draft"></div>
     <div class="meta" id="meta"></div>
+    <div id="printVers"></div>
     <div class="fixes" id="fixwrap" style="display:none">
       <h2 style="margin-bottom:16px">团团动了哪些地方</h2>
       <ul class="plain" id="fixes"></ul>
@@ -327,18 +428,101 @@ function render(d){
   };
   paint();
 
+  // 批注对齐：把每张批注卡片定位到它对应的高亮句子旁边
+  let lastMinH = '';
   const align=()=>{
-    if(window.innerWidth<=920){pairs.forEach(p=>p[1].style.top='');return;}
-    const base=paper.getBoundingClientRect().top;let prev=-Infinity;
-    pairs.forEach(p=>{let top=p[0].getBoundingClientRect().top-base;if(top<prev)top=prev;p[1].style.top=top+'px';prev=top+p[1].offsetHeight+14;});
+    // 窄屏：批注改为静态流式，排在正文下方，不做绝对定位
+    if(window.innerWidth<=940){
+      pairs.forEach(p=>{p[1].style.top='';});
+      if(lastMinH!==''){gutter.style.minHeight='';lastMinH='';}
+      return;
+    }
+    const base=paper.getBoundingClientRect().top;
+    let prev=-Infinity, bottom=0;
+    pairs.forEach(p=>{
+      let top=p[0].getBoundingClientRect().top-base;
+      if(top<prev) top=prev;          // 防重叠：会压到上一张就往下推
+      p[1].style.top=top+'px';
+      const h=p[1].offsetHeight;
+      prev=top+h+18;                  // 下一张允许的最小位置
+      bottom=top+h;                   // 记录最后一张的底部
+    });
+    // 关键修复：批注卡片都是 absolute，容器自身高度为 0。
+    // 批注总高常常超过正文，不撑开容器就会溢出、压住下面的区块。
+    const minH=Math.ceil(bottom)+'px';
+    if(minH!==lastMinH){gutter.style.minHeight=minH;lastMinH=minH;}
   };
-  requestAnimationFrame(()=>{align();setTimeout(align,60);});
+
+  // 中文字体加载完成前 offsetHeight 测不准，算出的间距会偏小导致重叠。
+  // 所以分多个时机重算，确保最终布局正确。
+  align();
+  requestAnimationFrame(align);
+  setTimeout(align,80);
+  setTimeout(align,300);
+  if(document.fonts&&document.fonts.ready){document.fonts.ready.then(align);}
   window.addEventListener('resize',align);
+  window.addEventListener('load',align);
+  // 切换报告风格时字体字号会变，行高随之变化，必须重算。
+  // 只观察 paper（正文），不观察 gutter，避免改 minHeight 触发自身循环。
+  if(window.ResizeObserver){
+    let t=null;
+    new ResizeObserver(()=>{clearTimeout(t);t=setTimeout(align,60);}).observe(paper);
+  }
 }
 
 render(DATA);
 </script>
 <script>
+/* ============ 导出：PDF / 长图 ============ */
+(function(){
+  const esc2 = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+  // 打印前把四个版本全部展开成静态区块（屏幕上不显示，只在打印时出现）
+  function buildPrintVersions(){
+    const box = document.getElementById('printVers');
+    if(!box || typeof DATA === 'undefined' || !DATA.版本) return;
+    box.innerHTML = DATA.版本.map(v=>{
+      const body = String(v.正文||'')
+        .split(/(【[^】]*】)/)
+        .map(seg => seg.startsWith('【') && seg.endsWith('】')
+          ? '<span class="edited">'+esc2(seg.slice(1,-1))+'</span>'
+          : esc2(seg))
+        .join('');
+      const n = String(v.正文||'').replace(/[【】\s]/g,'').length;
+      return '<div class="print-ver">'
+        + '<h3>'+esc2(v.名称||'')+'</h3>'
+        + '<div class="vsub">'+esc2(v.说明||'')+' · '+n+' 字 · 口播约 '+Math.round(n/4.5)+' 秒</div>'
+        + '<div class="draft-print">'+body+'</div>'
+        + '</div>';
+    }).join('');
+  }
+
+  const btnPdf = document.getElementById('btnPdf');
+  if(btnPdf){
+    btnPdf.onclick = ()=>{
+      buildPrintVersions();
+      // 等一帧让打印内容先渲染，否则可能印出空白
+      requestAnimationFrame(()=>setTimeout(()=>window.print(), 60));
+    };
+  }
+
+  // 长图：浏览器没有开放的纯前端截图能力，这里给出各浏览器的原生做法
+  const btnShot = document.getElementById('btnShot');
+  const hint = document.getElementById('shotHint');
+  if(btnShot && hint){
+    btnShot.onclick = ()=>{
+      const ua = navigator.userAgent;
+      let tip;
+      if(/Edg\//.test(ua))       tip = '在页面上右键 →「屏幕截图」→ 选择整页';
+      else if(/Firefox/.test(ua))tip = '在页面上右键 →「截取屏幕截图」→ 选择「保存整页」';
+      else if(/Chrome|Chromium/.test(ua)) tip = '按 F12 打开开发者工具 → Ctrl+Shift+P（Mac 是 Cmd+Shift+P）→ 输入 full size → 选「Capture full size screenshot」';
+      else if(/Safari/.test(ua)) tip = '用「文件 → 导出为 PDF」，或先点左边的「保存为 PDF」';
+      else                       tip = '用浏览器自带的「整页截图」功能，或点左边的「保存为 PDF」';
+      hint.textContent = tip;
+    };
+  }
+})();
+
   // 风格切换
   document.querySelectorAll('.sw').forEach(b=>{
     b.onclick=()=>{
