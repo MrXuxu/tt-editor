@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>团团脚本助理 · 批改报告</title>
+<style>
+  /* ============ 三套主题，靠 body[data-theme] 切换 ============ */
+  body[data-theme="simple"]{
+    --bg:#FFFFFF;--surface:#F7F8FA;--line:#E8EAED;
+    --ink:#1A1D21;--ink-dim:#565D68;--ink-faint:#8A929D;
+    --good:#2563EB;--bad:#C2660A;--good-rgb:37,99,235;--bad-rgb:194,102,10;
+    --title-weight:600;--score-weight:600;--serif:0;
+  }
+  body[data-theme="tech"]{
+    --bg:#0E1116;--surface:#191F29;--line:#2B3341;
+    --ink:#EDF0F5;--ink-dim:#AAB3C2;--ink-faint:#727C8C;
+    --good:#FF5C6C;--bad:#F5B845;--good-rgb:255,92,108;--bad-rgb:245,184,69;
+    --title-weight:800;--score-weight:900;--serif:0;
+  }
+  body[data-theme="mag"]{
+    --bg:#F4F1EA;--surface:#FBFAF6;--line:#DAD3C4;
+    --ink:#2A2622;--ink-dim:#5F564B;--ink-faint:#9A8F7E;
+    --good:#B0472B;--bad:#B07A1E;--good-rgb:176,71,43;--bad-rgb:176,122,30;
+    --title-weight:600;--score-weight:600;--serif:1;
+  }
+
+  :root{
+    --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+    --serif-fs:"Songti SC","Noto Serif SC","Source Han Serif SC",Georgia,serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.8;-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
+  body{font-family:var(--sans)}
+  body[data-theme="mag"]{font-family:var(--serif-fs)}
+  .wrap{max-width:1180px;margin:0 auto;padding:36px 26px 110px}
+
+  /* 风格切换条 */
+  .switcher{display:flex;gap:8px;align-items:center;margin-bottom:34px;flex-wrap:wrap}
+  .switcher .label{font-family:var(--sans);font-size:13px;color:var(--ink-faint);margin-right:6px}
+  .sw{font-family:var(--sans);background:var(--surface);border:1px solid var(--line);color:var(--ink-dim);
+    border-radius:6px;padding:9px 18px;font-size:14px;cursor:pointer;transition:.15s}
+  .sw:hover{border-color:var(--ink-faint);color:var(--ink)}
+  .sw.on{border-color:var(--good);color:var(--good);background:rgba(var(--good-rgb),.08);font-weight:600}
+
+  .brand{font-family:var(--sans);font-size:13px;color:var(--ink-faint);letter-spacing:.06em;margin-bottom:10px}
+  .brand b{color:var(--good);font-weight:600}
+  h1{font-weight:var(--title-weight);font-size:34px;letter-spacing:-.01em;margin:0 0 34px;line-height:1.25}
+  body[data-theme="mag"] h1{font-size:44px;letter-spacing:.01em;border-bottom:2px solid var(--ink);padding-bottom:26px}
+  h2{font-family:var(--sans);font-size:12.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-faint);font-weight:600;margin:0 0 22px}
+  body[data-theme="tech"] h2{font-family:var(--mono);font-weight:400;color:var(--ink-faint)}
+  body[data-theme="mag"] h2{color:var(--good)}
+  section{margin-bottom:58px}
+
+  .verdict{display:flex;align-items:flex-end;gap:32px;flex-wrap:wrap;padding-bottom:28px;border-bottom:1px solid var(--line);margin-bottom:38px}
+  .score{font-weight:var(--score-weight);font-size:90px;line-height:.88;letter-spacing:-.03em}
+  .score small{font-size:21px;font-weight:500;color:var(--ink-faint);margin-left:5px}
+  .tag .lab{font-family:var(--sans);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint)}
+  .tag .val{font-size:20px;font-weight:600;margin-top:6px}
+
+  .scorewrap{display:grid;grid-template-columns:340px 1fr;gap:46px;align-items:start}
+  #radar{width:100%;height:auto}
+  .radar-grid{fill:none;stroke:var(--line)}
+  .radar-axis{stroke:var(--line)}
+  .radar-area{fill:rgba(var(--good-rgb),.14);stroke:var(--good);stroke-width:1.5;stroke-linejoin:round}
+  body[data-theme="tech"] .radar-area{filter:drop-shadow(0 0 5px rgba(var(--good-rgb),.55))}
+  .radar-dot{fill:var(--good)}
+  .radar-lab{font-family:var(--sans);font-size:13px;fill:var(--ink-dim)}
+  .radar-num{font-family:var(--mono);font-size:10.5px;fill:var(--ink-faint)}
+  .weak{margin-top:22px;border-left:3px solid var(--bad);padding:14px 0 14px 18px;font-size:15px;line-height:1.75;color:var(--ink-dim)}
+  .weak b{display:block;font-family:var(--sans);font-size:12px;letter-spacing:.08em;color:var(--bad);margin-bottom:6px;font-weight:600}
+
+  .dimgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}
+  .dim{padding:15px 0 16px;border-bottom:1px solid var(--line)}
+  .dim .top{display:flex;align-items:baseline;gap:10px}
+  .dim .name{font-size:15px;font-weight:600}
+  .dim .n{margin-left:auto;font-size:19px;font-weight:700}
+  .dim.hi .n{color:var(--good)}.dim.mid .n{color:var(--bad)}.dim.low .n{color:var(--ink-faint)}
+  body[data-theme="tech"] .dim .n{font-family:var(--mono)}
+  .track{height:4px;background:var(--line);margin:9px 0 9px;position:relative;overflow:hidden;border-radius:2px}
+  .fill{position:absolute;inset:0 auto 0 0;background:var(--good)}
+  body[data-theme="tech"] .fill{box-shadow:0 0 7px rgba(var(--good-rgb),.6)}
+  .fill.mid{background:var(--bad)}.fill.low{background:var(--ink-faint)}
+  .dim .note{font-size:14.5px;line-height:1.7;color:var(--ink-dim)}
+
+  .proof{display:grid;grid-template-columns:minmax(0,720px) 300px;gap:34px}
+  .paper{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:36px 38px;font-size:17.5px;line-height:2.3;white-space:pre-wrap;word-break:break-word}
+  body[data-theme="mag"] .paper{border-radius:2px;font-size:18px;line-height:2.45}
+  mark{background:rgba(var(--good-rgb),.09);color:inherit;box-shadow:inset 0 -2px 0 rgba(var(--good-rgb),.55);padding:2px 1px;border-radius:2px;cursor:pointer}
+  mark.bad{background:rgba(var(--bad-rgb),.10);box-shadow:inset 0 -2px 0 rgba(var(--bad-rgb),.55)}
+  mark:hover,mark.lit{background:rgba(var(--good-rgb),.2)}
+  mark.bad:hover,mark.bad.lit{background:rgba(var(--bad-rgb),.2)}
+  sup.idx{font-family:var(--mono);font-size:11px;vertical-align:super;margin-left:2px;color:var(--good);font-weight:600}
+  mark.bad sup.idx{color:var(--bad)}
+  .gutter{position:relative}
+  .nc{position:absolute;left:0;width:100%;padding-left:15px;border-left:3px solid var(--good);font-size:14.5px;line-height:1.72;color:var(--ink-dim);transition:top .3s,color .2s}
+  .nc.bad{border-left-color:var(--bad)}
+  .nc .h{font-family:var(--sans);font-size:11.5px;letter-spacing:.08em;color:var(--good);margin-bottom:5px;font-weight:600}
+  .nc.bad .h{color:var(--bad)}
+  .nc.lit{color:var(--ink)}
+
+  ul.plain{list-style:none;margin:0;padding:0}
+  ul.plain li{display:flex;gap:15px;padding:13px 0;border-bottom:1px solid var(--line);font-size:15.5px;line-height:1.8;color:var(--ink-dim)}
+  ul.plain li i{font-family:var(--mono);font-style:normal;font-size:12px;color:var(--ink-faint);padding-top:4px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:46px}
+
+  .vtabs{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
+  .vtab{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 18px;text-align:left;min-width:158px;cursor:pointer;transition:.15s;font-family:var(--sans)}
+  .vtab:hover{border-color:var(--ink-faint)}
+  .vtab.on{border-color:var(--good);background:rgba(var(--good-rgb),.06)}
+  .vtab .vn{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--ink-faint);display:block;margin-bottom:4px}
+  .vtab.on .vn{color:var(--good)}
+  .vtab .vt{font-size:15px;font-weight:600;display:block}
+  .vtab .vd{font-size:12.5px;color:var(--ink-faint);display:block;margin-top:3px;line-height:1.5}
+  .draft{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:34px 38px;max-width:720px;font-size:17.5px;line-height:2.25;white-space:pre-wrap;word-break:break-word}
+  body[data-theme="mag"] .draft{border-radius:2px;font-size:18px;line-height:2.4}
+  .edited{background:rgba(var(--good-rgb),.11);box-shadow:inset 0 -2px 0 rgba(var(--good-rgb),.55);padding:2px 1px;border-radius:2px}
+  .meta{margin-top:15px;font-family:var(--mono);font-size:13px;color:var(--ink-faint)}
+  .fixes{margin-top:34px}
+
+  footer{margin-top:64px;padding-top:26px;border-top:1px solid var(--line);font-family:var(--sans);font-size:13.5px;color:var(--ink-faint);text-align:center}
+  footer b{color:var(--good);font-weight:600}
+
+  @media(max-width:940px){
+    .scorewrap,.proof,.cols{grid-template-columns:1fr;gap:26px}
+    .dimgrid{grid-template-columns:1fr}
+    .gutter{position:static}.nc{position:static;width:auto;margin-bottom:16px}
+    .radarbox{max-width:340px;margin:0 auto}
+    .score{font-size:70px}.paper,.draft{padding:24px 22px}
+    .vtab{flex:1 1 100%}
+  }
+</style>
+
+<body data-theme="simple">
+<div class="wrap">
+  <div class="switcher">
+    <span class="label">报告风格</span>
+    <button class="sw on" data-t="simple">简约</button>
+    <button class="sw" data-t="tech">科技</button>
+    <button class="sw" data-t="mag">杂志</button>
+  </div>
+
+  <div class="brand"><b>团团脚本助理</b> · 批改报告</div>
+  <h1 id="h1">你的稿子，团团逐句看过了</h1>
+
+  <div class="verdict">
+    <div class="score" id="score">—<small>/100</small></div>
+    <div class="tag"><div class="lab">团团诊断</div><div class="val" id="verdict"></div></div>
+  </div>
+
+  <section>
+    <h2>八维评分</h2>
+    <div class="scorewrap">
+      <div class="radarbox">
+        <svg id="radar" viewBox="0 0 340 330"></svg>
+        <div class="weak" id="weak"></div>
+      </div>
+      <div class="dimgrid" id="dims"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>批改稿 · 彩线为亮点，另一色为问题</h2>
+    <div class="proof"><div class="paper" id="paper"></div><div class="gutter" id="gutter"></div></div>
+  </section>
+
+  <section class="cols">
+    <div><h2>核心问题</h2><ul class="plain" id="probs"></ul></div>
+    <div><h2>优化建议</h2><ul class="plain" id="sugs"></ul></div>
+  </section>
+
+  <section>
+    <h2>优化版本 · 第一版保留你的原稿</h2>
+    <div class="vtabs" id="vtabs"></div>
+    <div class="draft" id="draft"></div>
+    <div class="meta" id="meta"></div>
+    <div class="fixes" id="fixwrap" style="display:none">
+      <h2 style="margin-bottom:16px">团团动了哪些地方</h2>
+      <ul class="plain" id="fixes"></ul>
+    </div>
+  </section>
+
+  <footer>由 <b>团团脚本助理</b> 生成 · 你的专属口播编导</footer>
+</div>
+
+<script>/* ============================================================
+   数据区：agent 每次批改/生成后，只替换这个 DATA 对象，
+   下面的渲染逻辑一行都不要改。字段说明见 references/report-spec.md。
+   这里放的是一份占位样例，展示每个字段该填什么。
+   ============================================================ */
+const DATA = {
+  "总分": 71,                                   // 0-100 整数，按赛道加权折算
+  "定位标签": "案例扎实，但开头绕、中段长、收尾拖",  // 一句话结论
+  "原文": "用户发来的完整口播稿，一字不改地放在这里。批改稿会基于它逐句渲染，绝不能省略或改写。",
+  "维度评分": {                                  // 八项，键名必须完全一致，分数敢拉开
+    "开头钩子力":     {"分数": 5, "点评": "点评是分析性文字，说清为什么，并给一条能照着改的建议，30字以内"},
+    "选题价值":       {"分数": 9, "点评": ""},
+    "口语化程度":     {"分数": 6, "点评": ""},
+    "节奏与信息密度": {"分数": 5, "点评": ""},
+    "结构清晰度":     {"分数": 6, "点评": ""},
+    "记忆点/金句":    {"分数": 7, "点评": ""},
+    "结尾设计":       {"分数": 5, "点评": ""},
+    "整体感染力":     {"分数": 7, "点评": ""}
+  },
+  "标注": [
+    // 5-9 条。原文片段必须与「原文」一字不差，长度 6-20 字，按原文顺序排列。
+    {"原文片段": "从原文里精确抽取的一段", "类型": "good", "点评": "为什么好，30字内"},
+    {"原文片段": "另一段有问题的文字", "类型": "bad",  "点评": "问题+怎么改，30字内"}
+  ],
+  "核心问题": ["最致命的放第一条", "第二条", "第三条"],
+  "优化建议": ["可操作的建议一", "建议二", "建议三"],
+  "版本": [
+    // 批改模式四版：第一版必须是原稿精修(字数≥原文90%)，后三版≥75%。生成模式三版。
+    {"名称": "原稿精修", "说明": "保留骨架和语感，只修问题", "正文": "改动/新增处用【】包裹，例如：【你到底该买哪台？】其余原样保留……"},
+    {"名称": "克制专业", "说明": "靠事实和逻辑说服", "正文": "完整稿，不加【】"},
+    {"名称": "锐利有观点", "说明": "敢下判断敢站队", "正文": "完整稿"},
+    {"名称": "共情代入", "说明": "从观众处境切入", "正文": "完整稿"}
+  ],
+  "改动清单": [   // 仅精修版用，4-8 条，格式「改了什么 ｜ 为什么」
+    "删掉开场套话 ｜ 3秒留人",
+    "参数拆成两句 ｜ 听觉需要缓冲"
+  ]
+};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const cnLen = s => (s || '').replace(/\s/g,'').length;
+const cleanText = s => (s || '').replace(/[【】]/g,'');
+const DIM_ORDER = ["开头钩子力","选题价值","口语化程度","节奏与信息密度","结构清晰度","记忆点/金句","结尾设计","整体感染力"];
+const DIM_SHORT = {"开头钩子力":"钩子","选题价值":"选题","口语化程度":"口语","节奏与信息密度":"节奏","结构清晰度":"结构","记忆点/金句":"金句","结尾设计":"结尾","整体感染力":"感染力"};
+const level = n => n>=8?['hi','强']:(n>=5?['mid','中']:['low','弱']);
+
+function drawRadar(scores){
+  const cx=170,cy=158,R=104,LR=128,N=8;
+  const pt=(i,r)=>{const a=-Math.PI/2+i*2*Math.PI/N;return[cx+Math.cos(a)*r,cy+Math.sin(a)*r];};
+  const poly=r=>Array.from({length:N},(_,i)=>pt(i,r).map(v=>v.toFixed(1)).join(',')).join(' ');
+  let s='';
+  [2,4,6,8,10].forEach(v=>{s+=`<polygon class="radar-grid" points="${poly(R*v/10)}"/>`;});
+  for(let i=0;i<N;i++){const p=pt(i,R);s+=`<line class="radar-axis" x1="${cx}" y1="${cy}" x2="${p[0].toFixed(1)}" y2="${p[1].toFixed(1)}"/>`;}
+  [5,10].forEach(v=>{s+=`<text class="radar-num" x="${cx+3}" y="${(cy-R*v/10+3).toFixed(1)}">${v}</text>`;});
+  const dp=DIM_ORDER.map((k,i)=>pt(i,R*Math.max(0,Math.min(10,scores[k]||0))/10));
+  s+=`<polygon class="radar-area" points="${dp.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ')}"/>`;
+  dp.forEach(p=>{s+=`<circle class="radar-dot" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.6"/>`;});
+  DIM_ORDER.forEach((k,i)=>{const p=pt(i,LR);let a='middle';if(p[0]>cx+6)a='start';else if(p[0]<cx-6)a='end';
+    s+=`<text class="radar-lab" x="${p[0].toFixed(1)}" y="${(p[1]+4).toFixed(1)}" text-anchor="${a}">${esc(DIM_SHORT[k])}</text>`;});
+  $('radar').innerHTML=s;
+}
+
+function fillList(id,arr){
+  const ul=$(id);ul.innerHTML='';
+  (arr||[]).forEach((t,i)=>{const li=document.createElement('li');
+    li.innerHTML=`<i>${String(i+1).padStart(2,'0')}</i><span>${esc(t)}</span>`;ul.appendChild(li);});
+}
+
+function paintDraft(el,text){
+  el.innerHTML='';
+  String(text||'').split(/(【[^】]*】)/).forEach(p=>{
+    if(!p)return;
+    if(p.startsWith('【')&&p.endsWith('】')){const sp=document.createElement('span');sp.className='edited';sp.textContent=p.slice(1,-1);el.appendChild(sp);}
+    else el.appendChild(document.createTextNode(p));
+  });
+}
+
+function render(d){
+  $('score').innerHTML=(d.总分??'—')+'<small>/100</small>';
+  $('verdict').textContent=d.定位标签||'';
+
+  const dims=$('dims');dims.innerHTML='';
+  const scores={};let worst=null;
+  DIM_ORDER.forEach(k=>{
+    const it=(d.维度评分||{})[k];if(!it)return;
+    const n=Math.max(0,Math.min(10,Number(it.分数)||0));scores[k]=n;
+    if(!worst||n<worst.n)worst={k,n,note:it.点评||''};
+    const lv=level(n);
+    const el=document.createElement('div');el.className='dim '+lv[0];
+    el.innerHTML=`<div class="top"><span class="name">${esc(k)}</span><span class="n">${n}</span></div>
+      <div class="track"><div class="fill ${lv[0]==='hi'?'':lv[0]}"></div></div>
+      <div class="note">${esc(it.点评||'')}</div>`;
+    dims.appendChild(el);
+    el.querySelector('.fill').style.width=(n*10)+'%';
+  });
+  drawRadar(scores);
+  $('weak').innerHTML=worst?`<b>最该先救的一项</b>${esc(worst.k)} 只有 ${worst.n} 分。${esc(worst.note)}`:'';
+
+  const original=d.原文||'';
+  const paper=$('paper'),gutter=$('gutter');
+  paper.innerHTML='';gutter.innerHTML='';
+  let cursor=0,no=0;const pairs=[];
+  (d.标注||[]).forEach(a=>{
+    const frag=a.原文片段;if(!frag)return;
+    const at=original.indexOf(frag,cursor);
+    if(at<0)return;
+    if(at>cursor)paper.appendChild(document.createTextNode(original.slice(cursor,at)));
+    if(a.类型==='good'||a.类型==='bad'){
+      no++;
+      const m=document.createElement('mark');if(a.类型==='bad')m.className='bad';m.textContent=frag;
+      const sup=document.createElement('sup');sup.className='idx';sup.textContent=no;m.appendChild(sup);
+      paper.appendChild(m);
+      const card=document.createElement('div');card.className='nc'+(a.类型==='bad'?' bad':'');
+      card.innerHTML=`<div class="h">${no} · ${a.类型==='good'?'亮点':'问题'}</div>${esc(a.点评||'')}`;
+      gutter.appendChild(card);pairs.push([m,card]);
+      const lit=on=>{m.classList.toggle('lit',on);card.classList.toggle('lit',on);};
+      m.onmouseenter=card.onmouseenter=()=>lit(true);m.onmouseleave=card.onmouseleave=()=>lit(false);
+    }else paper.appendChild(document.createTextNode(frag));
+    cursor=at+frag.length;
+  });
+  if(cursor<original.length)paper.appendChild(document.createTextNode(original.slice(cursor)));
+
+  fillList('probs',d.核心问题);
+  fillList('sugs',d.优化建议);
+
+  const list=d.版本||[];
+  let idx=0;
+  fillList('fixes',d.改动清单);
+  const paint=()=>{
+    const tabs=$('vtabs');tabs.innerHTML='';
+    list.forEach((v,i)=>{
+      const b=document.createElement('button');b.className='vtab'+(i===idx?' on':'');
+      b.innerHTML=`<span class="vn">${String(i+1).padStart(2,'0')}</span><span class="vt">${esc(v.名称||('版本'+(i+1)))}</span>${v.说明?`<span class="vd">${esc(v.说明)}</span>`:''}`;
+      b.onclick=()=>{idx=i;paint();};tabs.appendChild(b);
+    });
+    const cur=list[idx]||{};
+    paintDraft($('draft'),cur.正文||'');
+    const n=cnLen(cleanText(cur.正文||''));
+    $('meta').textContent=n+' 字 · 口播约 '+Math.round(n/4.5)+' 秒';
+    $('fixwrap').style.display=(idx===0&&/【[^】]*】/.test(cur.正文||'')&&(d.改动清单||[]).length)?'block':'none';
+  };
+  paint();
+
+  const align=()=>{
+    if(window.innerWidth<=920){pairs.forEach(p=>p[1].style.top='');return;}
+    const base=paper.getBoundingClientRect().top;let prev=-Infinity;
+    pairs.forEach(p=>{let top=p[0].getBoundingClientRect().top-base;if(top<prev)top=prev;p[1].style.top=top+'px';prev=top+p[1].offsetHeight+14;});
+  };
+  requestAnimationFrame(()=>{align();setTimeout(align,60);});
+  window.addEventListener('resize',align);
+}
+
+render(DATA);
+</script>
+<script>
+  // 风格切换
+  document.querySelectorAll('.sw').forEach(b=>{
+    b.onclick=()=>{
+      document.body.setAttribute('data-theme',b.dataset.t);
+      document.querySelectorAll('.sw').forEach(x=>x.classList.toggle('on',x===b));
+      // 切换后批注需要重新对齐
+      window.dispatchEvent(new Event('resize'));
+    };
+  });
+</script>
+</body>
