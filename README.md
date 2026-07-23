@@ -13,6 +13,7 @@
 
 ```text
 .
+├── 团团脚本助理.skill
 ├── SKILL.md
 ├── assets/
 │   └── report-template.html
@@ -23,9 +24,8 @@
 
 ## 使用
 
-将本仓库目录复制到支持 `SKILL.md` 的 Agent 技能目录中，然后在对话中提供口播稿，或给出标题与内容要点。
+可以直接下载并导入 `团团脚本助理.skill`，也可以将本仓库目录复制到支持 `SKILL.md` 的 Agent 技能目录中。安装后，在对话中提供口播稿，或给出标题与内容要点。
 
 ## License
 
 [MIT](LICENSE)
-

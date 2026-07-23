@@ -147,11 +147,18 @@ pairs.forEach(p=>{
 gutter.style.minHeight = Math.ceil(bottom)+'px';   // 关键：撑开容器
 ```
 
+**坑一的连带副作用：正文被拉出大片空白。** 撑高批注栏之后，如果 `.proof` 这个 grid 容器没有设 `align-items:start`，grid 行高会跟着变高，左边的正文卡片被一起**拉伸**到同样高度，正文下方留出一大块空白。这两条必须成对出现：
+
+```css
+.proof{display:grid;grid-template-columns:minmax(0,720px) 300px;gap:34px;align-items:start}
+```
+
 **坑二：算太早，高度测不准导致重叠。** 中文字体加载完成前 `offsetHeight` 偏小，算出的间距不够，卡片会互相压住。必须分多个时机重算：立即执行一次、下一帧一次、`setTimeout` 80ms 和 300ms 各一次、`document.fonts.ready` 后再一次、`window.load` 后再一次。
 
 **坑三：切换风格后没重算。** 三种风格字体字号不同（杂志风是衬线、字号更大），行高变了，批注位置全错。用 `ResizeObserver` 观察正文元素，尺寸一变就重算。注意**只观察正文，不要观察批注容器**——否则修改 minHeight 会触发它自己，形成循环。同时给 minHeight 加个"值没变就不重设"的判断更保险。
 
 窄屏（≤940px）降级：取消绝对定位，批注改为静态流式排在正文下方，同时把 minHeight 清空。
+
 
 ## 硬性禁止
 
